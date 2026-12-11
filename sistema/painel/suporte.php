@@ -1,0 +1,28 @@
+<?php
+require dirname(__DIR__).'/guard.php';
+$u=usuario();if($u['perfil']==='saas'||!$u['empresa_id']){http_response_code(403);exit;}
+$pdo=db();$empresa=$u['empresa_id'];$id=(int)($_GET['id']??0);$erro='';
+if($_SERVER['REQUEST_METHOD']==='POST'){
+if(!hash_equals(csrf(),(string)($_POST['csrf']??''))){http_response_code(403);exit;}
+try{
+$pdo->beginTransaction();$a=$_POST['acao']??'';
+if($a==='abrir'&&!$id){
+$assunto=trim((string)($_POST['assunto']??''));$descricao=trim((string)($_POST['descricao']??''));$categoria=(int)($_POST['categoria']??0);$p=$_POST['prioridade']??'normal';
+if($assunto===''||strlen($assunto)>200||$descricao===''||strlen($descricao)>16000||!in_array($p,['baixa','normal','alta','urgente'],true))throw new Exception();
+$q=$pdo->prepare('INSERT INTO saas_chamados(empresa_id,categoria_id,solicitante_id,assunto,descricao,prioridade) SELECT ?,id,?,?,?,? FROM saas_chamado_categorias WHERE id=? AND ativo=1');$q->execute([$empresa,$u['id'],$assunto,$descricao,$p,$categoria]);if(!$q->rowCount())throw new Exception();$id=(int)$pdo->lastInsertId();
+}elseif($a==='responder'&&$id){
+$q=$pdo->prepare('SELECT status FROM saas_chamados WHERE id=? AND empresa_id=? FOR UPDATE');$q->execute([$id,$empresa]);$s=$q->fetchColumn();if(!$s||$s==='fechado')throw new Exception();
+$msg=trim((string)($_POST['mensagem']??''));if($msg===''||strlen($msg)>16000)throw new Exception();
+$pdo->prepare('INSERT INTO saas_chamado_interacoes(chamado_id,usuario_id,mensagem) VALUES(?,?,?)')->execute([$id,$u['id'],$msg]);
+$pdo->prepare("UPDATE saas_chamados SET atualizado_em=NOW(),status=CASE WHEN status='aguardando_cliente' THEN 'em_atendimento' ELSE status END WHERE id=? AND empresa_id=?")->execute([$id,$empresa]);
+if($s==='aguardando_cliente')$pdo->prepare('INSERT INTO saas_chamado_interacoes(chamado_id,usuario_id,mensagem) VALUES(?,?,?)')->execute([$id,$u['id'],'Status: Aguardando cliente → Em atendimento']);
+}else throw new Exception();
+$pdo->commit();header('Location: suporte.php?id='.$id);exit;
+}catch(Throwable $ex){if($pdo->inTransaction())$pdo->rollBack();$erro='Não foi possível concluir a operação.';}
+}
+$t=null;$historico=[];$rows=[];$categorias=[];
+if($id){$q=$pdo->prepare('SELECT c.*,k.nome categoria FROM saas_chamados c JOIN saas_chamado_categorias k ON k.id=c.categoria_id WHERE c.id=? AND c.empresa_id=?');$q->execute([$id,$empresa]);$t=$q->fetch();if(!$t){http_response_code(404);exit('Chamado não encontrado.');}
+$q=$pdo->prepare("SELECT i.*,CASE WHEN u.perfil='saas' THEN 'Equipe de suporte' ELSE u.nome END autor FROM saas_chamado_interacoes i JOIN saas_chamados c ON c.id=i.chamado_id JOIN usuarios u ON u.id=i.usuario_id WHERE c.id=? AND c.empresa_id=? ORDER BY i.id");$q->execute([$id,$empresa]);$historico=$q->fetchAll();
+}else{$q=$pdo->prepare('SELECT c.*,k.nome categoria FROM saas_chamados c JOIN saas_chamado_categorias k ON k.id=c.categoria_id WHERE c.empresa_id=? ORDER BY c.id DESC');$q->execute([$empresa]);$rows=$q->fetchAll();$categorias=$pdo->query('SELECT id,nome FROM saas_chamado_categorias WHERE ativo=1 ORDER BY nome')->fetchAll();}
+function st(){?><input type="hidden" name="csrf" value="<?=e(csrf())?>"><?php }
+?><!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Portal de suporte</title><link rel="stylesheet" href="../sas/tema.css?v=2"></head><body><main><header><strong><?=e($u['nome'])?></strong><a href="index.php">Painel da revenda</a><form method="post" action="../logout.php"><?php st();?><button>Sair</button></form></header><section><h1>Portal de suporte</h1><?php if($erro):?><p role="alert"><?=e($erro)?></p><?php endif;?><?php if($t):?><a href="suporte.php">Voltar aos chamados</a><div class="card"><h2>#<?=$id?> — <?=e($t['assunto'])?></h2><p><?=e($t['categoria'])?> | <?=e($t['prioridade'])?> | <?=e(str_replace('_',' ',$t['status']))?></p><p><?=nl2br(e($t['descricao']))?></p></div><div class="card"><h2>Histórico</h2><?php foreach($historico as $r):?><article><strong><?=e($r['autor'])?></strong> — <?=e($r['criado_em'])?><p><?=nl2br(e($r['mensagem']))?></p></article><hr><?php endforeach;?><?php if($t['status']!=='fechado'):?><form method="post"><?php st();?><label>Resposta <textarea name="mensagem" required maxlength="16000"></textarea></label><button name="acao" value="responder">Enviar resposta</button></form><?php endif;?></div><?php else:?><div class="card"><h2>Novo chamado</h2><form method="post"><?php st();?><label>Categoria <select name="categoria" required><option value="">Selecione</option><?php foreach($categorias as $r):?><option value="<?=(int)$r['id']?>"><?=e($r['nome'])?></option><?php endforeach;?></select></label><label>Assunto <input name="assunto" required maxlength="200"></label><label>Descrição <textarea name="descricao" required maxlength="16000"></textarea></label><label>Prioridade <select name="prioridade"><?php foreach(['baixa','normal','alta','urgente'] as $p):?><option <?=$p==='normal'?'selected':''?>><?=e($p)?></option><?php endforeach;?></select></label><button name="acao" value="abrir">Abrir chamado</button></form></div><div class="card scroll"><h2>Chamados da empresa</h2><table><thead><tr><th>Número</th><th>Assunto</th><th>Categoria</th><th>Status</th><th>Abertura</th></tr></thead><tbody><?php foreach($rows as $r):?><tr><td>#<?=(int)$r['id']?></td><td><a href="?id=<?=(int)$r['id']?>"><?=e($r['assunto'])?></a></td><td><?=e($r['categoria'])?></td><td><?=e(str_replace('_',' ',$r['status']))?></td><td><?=e($r['criado_em'])?></td></tr><?php endforeach;?></tbody></table></div><?php endif;?></section></main></body></html>
