@@ -1,0 +1,1 @@
+<aside><h2>▰ Sistema Automotivo</h2><small>Administração SaaS</small><nav><a class="<?= $pagina==='home'?'active':'' ?>" href="./">⌂ Visão geral</a><a class="<?= $pagina==='empresas'?'active':'' ?>" href="empresas.php">▤ Empresas</a><span>Usuários · em breve</span><span>Planos · em breve</span><span>Configurações · em breve</span></nav></aside>
