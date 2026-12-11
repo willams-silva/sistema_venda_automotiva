@@ -8,3 +8,15 @@ function usuario(): array {
     if (!$u) { $_SESSION=[]; header('Location: /sistema/'); exit; }
     return $u;
 }
+
+
+function tem_acesso(string $codigo): bool {
+    $u=usuario();
+    if($u['perfil']==='saas') return false;
+    $q=db()->prepare("SELECT 1 FROM saas_usuario_cargos uc JOIN saas_cargos c ON c.id=uc.cargo_id JOIN saas_cargo_acessos ca ON ca.cargo_id=c.id JOIN saas_acessos a ON a.id=ca.acesso_id WHERE uc.usuario_id=? AND c.empresa_id=? AND c.ativo=1 AND a.codigo=? LIMIT 1");
+    $q->execute([$u['id'],$u['empresa_id'],$codigo]);
+    return (bool)$q->fetchColumn();
+}
+function exigir_acesso(string $codigo): void {
+    if(!tem_acesso($codigo)){http_response_code(403);exit('Acesso negado.');}
+}
