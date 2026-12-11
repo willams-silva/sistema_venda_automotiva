@@ -1,0 +1,23 @@
+CREATE TABLE IF NOT EXISTS saas_politica_cobranca (
+ id TINYINT UNSIGNED PRIMARY KEY,
+ bloqueio_automatico BOOLEAN NOT NULL DEFAULT FALSE,
+ atualizado_por BIGINT UNSIGNED NULL,
+ atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ FOREIGN KEY (atualizado_por) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+INSERT INTO saas_politica_cobranca(id) VALUES (1) ON DUPLICATE KEY UPDATE id=id;
+
+CREATE TABLE IF NOT EXISTS saas_cobranca_excecoes (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ empresa_id BIGINT UNSIGNED NOT NULL,
+ autorizado_por BIGINT UNSIGNED NOT NULL,
+ motivo VARCHAR(255) NOT NULL,
+ valido_ate DATE NOT NULL,
+ criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ revogado_em DATETIME NULL,
+ revogado_por BIGINT UNSIGNED NULL,
+ FOREIGN KEY (empresa_id) REFERENCES empresas(id),
+ FOREIGN KEY (autorizado_por) REFERENCES usuarios(id),
+ FOREIGN KEY (revogado_por) REFERENCES usuarios(id),
+ INDEX (empresa_id,revogado_em,valido_ate)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
