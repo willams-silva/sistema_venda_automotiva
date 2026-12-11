@@ -15,7 +15,7 @@ function api_autenticar(PDO $pdo,string $escopo,string $ambiente):array{
  header('WWW-Authenticate: Bearer');api_resposta(401,['erro'=>'Token obrigatório ou inválido.']);
  }
  try{
- $q=$pdo->prepare("SELECT t.id token_id,t.empresa_id,t.escopos,i.id integracao_id FROM saas_api_tokens t JOIN empresas e ON e.id=t.empresa_id AND e.ativo=1 JOIN saas_integracoes i ON i.empresa_id=t.empresa_id AND i.provedor='api' AND i.ambiente=? AND i.ativo=1 WHERE t.token_hash=? AND t.revogado_em IS NULL AND t.expira_em>NOW()");
+ $q=$pdo->prepare("SELECT t.id token_id,t.empresa_id,t.escopos,i.id integracao_id FROM saas_api_tokens t JOIN empresas e ON e.id=t.empresa_id AND e.ativo=1 JOIN saas_integracoes i ON i.empresa_id=t.empresa_id AND i.provedor='api' AND i.ambiente=? AND i.ativo=1 WHERE t.ambiente=i.ambiente AND t.token_hash=? AND t.revogado_em IS NULL AND t.expira_em>NOW()");
  $q->execute([$ambiente,hash('sha256',$m[1])]);$r=$q->fetch(PDO::FETCH_ASSOC);
  if(!$r){header('WWW-Authenticate: Bearer');api_resposta(401,['erro'=>'Acesso inválido ou indisponível.']);}
  if(!provedor_disponivel('api',$ambiente))api_resposta(503,['erro'=>'API indisponível.']);
