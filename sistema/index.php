@@ -2,6 +2,7 @@
 require __DIR__.'/sessao.php';
 require __DIR__.'/conexao.php';
 require_once __DIR__.'/identidade.php';
+require_once __DIR__.'/manutencao.php';
 $marca=identidade_saas();
 $erro='';
 if ($_SERVER['REQUEST_METHOD']==='POST') {
@@ -11,6 +12,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         $q->execute([trim((string)($_POST['email']??''))]);
         $u=$q->fetch();
         if ($u && password_verify((string)($_POST['senha']??''),$u['senha_hash'])) {
+            verificar_manutencao($u);
             session_regenerate_id(true);
             $_SESSION=['uid'=>(int)$u['id']];
             header('Location: '.($u['perfil']==='saas'?'sas/':'painel/')); exit;
