@@ -1,0 +1,49 @@
+CREATE TABLE IF NOT EXISTS saas_fornecedores (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ nome VARCHAR(150) NOT NULL,
+ documento VARCHAR(30),
+ telefone VARCHAR(30),
+ email VARCHAR(190),
+ ativo BOOLEAN NOT NULL DEFAULT TRUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS saas_formas_pgto (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ nome VARCHAR(100) NOT NULL UNIQUE,
+ ativo BOOLEAN NOT NULL DEFAULT TRUE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS saas_frequencias (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ nome VARCHAR(100) NOT NULL UNIQUE,
+ dias INT UNSIGNED NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS saas_caixas (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ usuario_id BIGINT UNSIGNED NOT NULL,
+ abertura DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ fechamento DATETIME NULL,
+ saldo_inicial DECIMAL(12,2) NOT NULL DEFAULT 0,
+ saldo_final DECIMAL(12,2) NULL,
+ FOREIGN KEY(usuario_id) REFERENCES usuarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS saas_financeiro (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ tipo ENUM('pagar','receber') NOT NULL,
+ descricao VARCHAR(255) NOT NULL,
+ fornecedor_id BIGINT UNSIGNED NULL,
+ empresa_id BIGINT UNSIGNED NULL,
+ mensalidade_id BIGINT UNSIGNED NULL UNIQUE,
+ valor DECIMAL(12,2) NOT NULL,
+ vencimento DATE NOT NULL,
+ status ENUM('pendente','liquidado','cancelado') NOT NULL DEFAULT 'pendente',
+ liquidacao DATETIME NULL,
+ forma_pgto_id BIGINT UNSIGNED NULL,
+ caixa_id BIGINT UNSIGNED NULL,
+ frequencia_id BIGINT UNSIGNED NULL,
+ FOREIGN KEY(fornecedor_id) REFERENCES saas_fornecedores(id),
+ FOREIGN KEY(empresa_id) REFERENCES empresas(id),
+ FOREIGN KEY(mensalidade_id) REFERENCES saas_mensalidades(id),
+ FOREIGN KEY(forma_pgto_id) REFERENCES saas_formas_pgto(id),
+ FOREIGN KEY(caixa_id) REFERENCES saas_caixas(id),
+ FOREIGN KEY(frequencia_id) REFERENCES saas_frequencias(id),
+ INDEX(tipo,status,vencimento)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
