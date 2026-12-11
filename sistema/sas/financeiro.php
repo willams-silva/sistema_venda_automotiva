@@ -17,10 +17,13 @@ else{$q=$pdo->prepare('INSERT INTO saas_financeiro(descricao,valor,vencimento,fo
 $pdo->prepare("UPDATE saas_financeiro SET status='cancelado' WHERE id=? AND tipo=? AND status='pendente' AND mensalidade_id IS NULL")->execute([$id,$tipo]);
 }elseif($acao==='liquidar'){
 $forma=(int)($_POST['forma']??0);
-$q=$pdo->prepare("UPDATE saas_financeiro SET status='liquidado',liquidacao=NOW(),forma_pgto_id=? WHERE id=? AND tipo=? AND status='pendente' AND mensalidade_id IS NULL AND EXISTS(SELECT 1 FROM saas_formas_pgto WHERE id=? AND ativo=1)");$q->execute([$forma,$id,$tipo,$forma]);if(!$q->rowCount())throw new Exception();
+$pdo->beginTransaction();
+$lock=$pdo->prepare('SELECT id FROM usuarios WHERE id=? FOR UPDATE');$lock->execute([$u['id']]);
+$cx=$pdo->prepare('SELECT id FROM saas_caixas WHERE usuario_id=? AND fechamento IS NULL FOR UPDATE');$cx->execute([$u['id']]);$caixa=$cx->fetchColumn();if(!$caixa)throw new Exception('Abra o caixa antes de liquidar.');
+$q=$pdo->prepare("UPDATE saas_financeiro SET status='liquidado',liquidacao=NOW(),forma_pgto_id=?,caixa_id=? WHERE id=? AND tipo=? AND status='pendente' AND mensalidade_id IS NULL AND EXISTS(SELECT 1 FROM saas_formas_pgto WHERE id=? AND ativo=1)");$q->execute([$forma,$caixa,$id,$tipo,$forma]);if(!$q->rowCount())throw new Exception();$pdo->commit();
 }else throw new Exception();
 header('Location: financeiro.php?tipo='.$tipo);exit;
-}catch(Throwable $ex){$erro='Operação não concluída. Confira os dados e vínculos.';}
+}catch(Throwable $ex){if($pdo->inTransaction())$pdo->rollBack();$erro='Operação não concluída. Confira os dados, vínculos e se o caixa está aberto.';}
 }
 $q=$pdo->prepare('SELECT f.*,s.nome fornecedor,e.nome empresa,p.nome forma FROM saas_financeiro f LEFT JOIN saas_fornecedores s ON s.id=f.fornecedor_id LEFT JOIN empresas e ON e.id=f.empresa_id LEFT JOIN saas_formas_pgto p ON p.id=f.forma_pgto_id WHERE f.tipo=? ORDER BY f.vencimento,f.id');$q->execute([$tipo]);$rows=$q->fetchAll();
 $partes=$pdo->query($tipo==='pagar'?'SELECT id,nome FROM saas_fornecedores ORDER BY nome':'SELECT id,nome FROM empresas ORDER BY nome')->fetchAll();$formas=$pdo->query('SELECT id,nome FROM saas_formas_pgto WHERE ativo=1 ORDER BY nome')->fetchAll();$edit=null;$total=['pendente'=>0,'liquidado'=>0,'cancelado'=>0];
