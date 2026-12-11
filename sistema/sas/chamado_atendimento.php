@@ -1,5 +1,6 @@
 <?php
 require dirname(__DIR__).'/guard.php';
+require_once dirname(__DIR__).'/email_fila.php';
 $u=usuario();if($u['perfil']!=='saas'){http_response_code(403);exit;}
 $pdo=db();$id=(int)($_GET['id']??0);$erro='';
 $estados=['aberto'=>'Aberto','em_atendimento'=>'Em atendimento','aguardando_cliente'=>'Aguardando cliente','resolvido'=>'Resolvido','fechado'=>'Fechado'];
@@ -20,6 +21,17 @@ $pdo->prepare("UPDATE saas_chamados SET status=?,fechado_em=CASE WHEN ?='fechado
 $msg=trim((string)($_POST['mensagem']??''));if($msg===''||strlen($msg)>16000)throw new Exception();
 }else throw new Exception();
 $pdo->prepare('INSERT INTO saas_chamado_interacoes(chamado_id,usuario_id,mensagem) VALUES(?,?,?)')->execute([$id,$u['id'],$msg]);
+$interacao=(int)$pdo->lastInsertId();
+if($a==='responder'){
+ $q=$pdo->prepare("SELECT e.nome empresa,u.email,u.id FROM empresas e JOIN usuarios u ON u.empresa_id=e.id AND u.ativo=1 AND u.perfil<>'saas' WHERE e.id=? AND e.ativo=1 AND u.id=?");
+ $q->execute([$t['empresa_id'],$t['solicitante_id']]);$dest=$q->fetch();
+ if($dest&&filter_var($dest['email'],FILTER_VALIDATE_EMAIL)){
+  $pdo->exec('SAVEPOINT notificacao_chamado');
+  try{enfileirar_email('chamado_resposta',(int)$t['empresa_id'],$dest['email'],['empresa'=>$dest['empresa'],'chamado'=>'#'.$id],'chamado_resposta:'.$interacao.':'.$dest['id']);}
+  catch(Throwable $ex){$pdo->exec('ROLLBACK TO SAVEPOINT notificacao_chamado');error_log('Falha ao enfileirar notificação de chamado #'.$id);}
+  $pdo->exec('RELEASE SAVEPOINT notificacao_chamado');
+ }
+}
 $pdo->prepare('UPDATE saas_chamados SET atualizado_em=NOW() WHERE id=?')->execute([$id]);
 $pdo->commit();header('Location: chamado_atendimento.php?id='.$id);exit;
 }catch(Throwable $ex){if($pdo->inTransaction())$pdo->rollBack();$erro='Não foi possível concluir. Confira o status, responsável e mensagem.';}
