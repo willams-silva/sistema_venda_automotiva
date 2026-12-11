@@ -3,6 +3,7 @@ require __DIR__.'/sessao.php';
 require __DIR__.'/conexao.php';
 require_once __DIR__.'/identidade.php';
 require_once __DIR__.'/manutencao.php';
+require_once __DIR__.'/cobranca_guard.php';
 $marca=identidade_saas();
 $erro='';
 if ($_SERVER['REQUEST_METHOD']==='POST') {
@@ -13,6 +14,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         $u=$q->fetch();
         if ($u && password_verify((string)($_POST['senha']??''),$u['senha_hash'])) {
             verificar_manutencao($u);
+            verificar_cobranca($u);
             session_regenerate_id(true);
             $_SESSION=['uid'=>(int)$u['id']];
             header('Location: '.($u['perfil']==='saas'?'sas/':'painel/')); exit;
