@@ -9,7 +9,7 @@ function requisitos_integracao(string $provedor): array {
 }
 function provedor_disponivel(string $provedor,string $ambiente):bool {
  // Enable providers here only after their runtime and environment isolation are implemented.
- return false;
+ return $provedor==='api' && $ambiente==='teste' && getenv('SAAS_API_TEST_ENABLED')==='1';
 }
 function motivo_integracao(PDO $pdo,array $r):string {
  if(!(int)$r['empresa_ativa'])return 'Empresa inativa.';
