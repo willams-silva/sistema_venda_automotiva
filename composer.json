@@ -1,0 +1,7 @@
+{
+  "name": "willams-silva/sistema-venda-automotiva",
+  "require": {
+    "php": ">=8.1",
+    "phpmailer/phpmailer": "^7.0"
+  }
+}
