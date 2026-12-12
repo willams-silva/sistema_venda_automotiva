@@ -23,6 +23,12 @@ $msg=trim((string)($_POST['mensagem']??''));if($msg===''||strlen($msg)>16000)thr
 $pdo->prepare('INSERT INTO saas_chamado_interacoes(chamado_id,usuario_id,mensagem) VALUES(?,?,?)')->execute([$id,$u['id'],$msg]);
 $interacao=(int)$pdo->lastInsertId();
 if($a==='responder'){
+ if(getenv('SAAS_WHATSAPP_TEST_ENABLED')==='1'&&getenv('SAAS_WHATSAPP_SUPORTE_TEST_ENABLED')==='1'){
+ $pdo->exec('SAVEPOINT wa_resposta');
+ try{$pdo->prepare('INSERT INTO saas_whatsapp_respostas_eventos(interacao_id) VALUES (?)')->execute([$interacao]);}
+ catch(Throwable $ex){$pdo->exec('ROLLBACK TO SAVEPOINT wa_resposta');error_log('Falha ao registrar evento WhatsApp de chamado');}
+ $pdo->exec('RELEASE SAVEPOINT wa_resposta');
+ }
  $q=$pdo->prepare("SELECT e.nome empresa,u.email,u.id FROM empresas e JOIN usuarios u ON u.empresa_id=e.id AND u.ativo=1 AND u.perfil<>'saas' WHERE e.id=? AND e.ativo=1 AND u.id=?");
  $q->execute([$t['empresa_id'],$t['solicitante_id']]);$dest=$q->fetch();
  if($dest&&filter_var($dest['email'],FILTER_VALIDATE_EMAIL)){
