@@ -9,7 +9,8 @@ function mp_criar_checkout(PDO $pdo,int $empresa,int $integracao,int $mensalidad
  $q=$pdo->prepare("UPDATE saas_mp_pagamentos SET status='processando' WHERE id=? AND status='pendente'");$q->execute([$r['id']]);if(!$q->rowCount())return 'existente';
  $http=0;$body='';$inicio=microtime(true);$status='incerto';
  try{
- $payload=json_encode(['items'=>[['id'=>(string)$mensalidade,'title'=>'Mensalidade de teste','quantity'=>1,'currency_id'=>'BRL','unit_price'=>(float)$r['valor']]],'external_reference'=>$r['referencia']],JSON_THROW_ON_ERROR);
+ $base='https://detailed-tan-moose-07.hostingersite.com/sistema/mp_checkout_retorno.php?tipo=';
+ $payload=json_encode(['items'=>[['id'=>(string)$mensalidade,'title'=>'Mensalidade de teste','quantity'=>1,'currency_id'=>'BRL','unit_price'=>(float)$r['valor']]],'external_reference'=>$r['referencia'],'back_urls'=>['success'=>$base.'sucesso','failure'=>$base.'falha','pending'=>$base.'pendente']],JSON_THROW_ON_ERROR);
  $ch=curl_init($cfg['base_url'].'/checkout/preferences');if(!$ch)throw new RuntimeException();
  try{
  if(!curl_setopt_array($ch,[CURLOPT_POST=>true,CURLOPT_POSTFIELDS=>$payload,CURLOPT_HTTPHEADER=>['Authorization: Bearer '.$cfg['access_token'],'Content-Type: application/json','Accept: application/json','X-Idempotency-Key: '.$r['chave_idempotencia']],CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROXY=>'',CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>15,CURLOPT_WRITEFUNCTION=>static function($ch,$chunk)use(&$body){if(strlen($body)+strlen($chunk)>1048576)return 0;$body.=$chunk;return strlen($chunk);}]))throw new RuntimeException();
