@@ -25,3 +25,19 @@ function tem_acesso(string $codigo): bool {
 function exigir_acesso(string $codigo): void {
     if(!tem_acesso($codigo)){http_response_code(403);exit('Acesso negado.');}
 }
+
+function exigir_saas(): array {
+    $u=usuario();
+    if($u['perfil']!=='saas'||$u['empresa_id']!==null){http_response_code(403);exit('Acesso negado.');}
+    return $u;
+}
+function exigir_empresa(): array {
+    $u=usuario();
+    if(!in_array($u['perfil'],['administrador','vendedor','financeiro'],true)||empty($u['empresa_id'])){http_response_code(403);exit('Acesso negado.');}
+    return $u;
+}
+function exigir_permissao_empresa(string $codigo): array {
+    $u=exigir_empresa();
+    exigir_acesso($codigo);
+    return $u;
+}
