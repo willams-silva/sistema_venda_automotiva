@@ -1,6 +1,6 @@
 <?php
 require dirname(__DIR__).'/guard.php';
-$u=usuario();$admin=$u['perfil']==='saas';if($admin||!$u['empresa_id']){http_response_code(403);exit;}$pdo=db();$erro='';
+$u=exigir_empresa();$admin=false;$pdo=db();$erro='';
 $vis="a.ativo=1 AND (a.inicio IS NULL OR a.inicio<=NOW()) AND (a.fim IS NULL OR a.fim>=NOW()) AND ";
 $vis.=$admin?"a.publico='interno'":"(a.publico='todas_empresas' OR (a.publico='empresa' AND a.empresa_id=?))";
 $args=$admin?[]:[$u['empresa_id']];
