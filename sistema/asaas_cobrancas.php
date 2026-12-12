@@ -24,3 +24,18 @@ function asaas_emitir(PDO $pdo,int $empresa,int $integracao,int $mensalidade,str
  $pdo->prepare("UPDATE saas_asaas_cobrancas SET cobranca_externa=?,status_externo=?,status=?,erro=? WHERE id=? AND status='processando'")->execute([$external,$remote,$status,$external?null:'Emissão não confirmada; não repetir.',$id]);
  $pdo->prepare("INSERT INTO saas_integracao_logs(integracao_id,direcao,operacao,resultado,http_status,referencia) VALUES(?,'saida','asaas.cobranca.emitir',?,?,?)")->execute([$integracao,$external?'sucesso':'falha',$http?:null,$ref]);return $status;
 }
+
+function asaas_recuperar_cobranca(PDO $pdo,int $empresa,int $integracao,string $ref):bool{
+ $cfg=asaas_config($pdo,$empresa,$integracao);
+ $q=$pdo->prepare("SELECT w.id,w.valor,w.vencimento,w.forma,c.cliente_externo FROM saas_asaas_cobrancas w JOIN saas_asaas_clientes c ON c.id=w.cliente_id WHERE c.integracao_id=? AND w.referencia=? AND w.cobranca_externa IS NULL AND w.status IN ('incerto','processando','falhou') AND w.atualizado_em<DATE_SUB(NOW(),INTERVAL 2 MINUTE)");
+ $q->execute([$integracao,$ref]);$r=$q->fetch(PDO::FETCH_ASSOC);if(!$r)throw new RuntimeException('Cobrança indisponível.');
+ $body='';$http=0;$ok=false;$ch=curl_init($cfg['base_url'].'/payments?'.http_build_query(['externalReference'=>$ref,'limit'=>2]));if(!$ch)throw new RuntimeException();
+ try{
+ if(!curl_setopt_array($ch,[CURLOPT_HTTPHEADER=>['access_token: '.$cfg['api_key'],'Accept: application/json','User-Agent: SistemaAutomotivo/1.0'],CURLOPT_FOLLOWLOCATION=>false,CURLOPT_PROXY=>'',CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,CURLOPT_SSL_VERIFYPEER=>true,CURLOPT_SSL_VERIFYHOST=>2,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>15,CURLOPT_WRITEFUNCTION=>static function($ch,$chunk)use(&$body){if(strlen($body)+strlen($chunk)>1048576)return 0;$body.=$chunk;return strlen($chunk);}]))throw new RuntimeException();
+ $res=curl_exec($ch);$http=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);$d=json_decode($body,true);
+ if($res===false||$http!==200||!is_array($d['data']??null)||count($d['data'])!==1||($d['hasMore']??true)!==false)return false;
+ $p=$d['data'][0];$external=$p['id']??null;
+ if(!is_string($external)||!preg_match('/^pay_[A-Za-z0-9_]{1,95}$/D',$external)||($p['externalReference']??null)!==$ref||($p['customer']??null)!==$r['cliente_externo']||($p['billingType']??null)!==$r['forma']||($p['dueDate']??null)!==$r['vencimento']||!is_numeric($p['value']??null)||round((float)$p['value']*100)!==round((float)$r['valor']*100)||!is_string($p['status']??null)||strlen($p['status'])>80||!empty($p['deleted']))return false;
+ $q=$pdo->prepare("UPDATE saas_asaas_cobrancas SET cobranca_externa=?,status_externo=?,status='emitida',erro=NULL WHERE id=? AND cobranca_externa IS NULL AND status IN ('incerto','processando','falhou')");$q->execute([$external,$p['status'],$r['id']]);$ok=$q->rowCount()===1;return $ok;
+ }finally{curl_close($ch);$pdo->prepare("INSERT INTO saas_integracao_logs(integracao_id,direcao,operacao,resultado,http_status,referencia) VALUES(?,'saida','asaas.cobranca.recuperar',?,?,?)")->execute([$integracao,$ok?'sucesso':'falha',$http?:null,$ref]);}
+}
