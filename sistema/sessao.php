@@ -23,5 +23,12 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: same-origin');
 header('X-Frame-Options: DENY');
 header('Cache-Control: no-store');
+header("Content-Security-Policy: base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'");
+if($_SERVER['REQUEST_METHOD']==='POST'){
+    $token=$_POST['csrf']??null;
+    if(!is_string($token)||!isset($_SESSION['csrf'])||!is_string($_SESSION['csrf'])||!hash_equals($_SESSION['csrf'],$token)){
+        http_response_code(403);exit('Requisição inválida.');
+    }
+}
 function csrf(): string { return $_SESSION['csrf'] ??= bin2hex(random_bytes(32)); }
-function e(string $s): string { return htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); }
+function e(string $s): string { return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
