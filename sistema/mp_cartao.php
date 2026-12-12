@@ -16,7 +16,7 @@ function mp_emitir_cartao(PDO $pdo,int $empresa,int $integracao,int $mensalidade
  $http=(int)curl_getinfo($ch,CURLINFO_RESPONSE_CODE);
  if(in_array($http,[200,201],true)){
  $p=json_decode($body,true,32,JSON_THROW_ON_ERROR);$pid=(string)($p['id']??'');
- if(!preg_match('/^[0-9]{1,100}$/D',$pid)||($p['external_reference']??null)!==$r['referencia']||($p['payment_method_id']??null)!==$metodo||($p['currency_id']??null)!=='BRL'||!is_numeric($p['transaction_amount']??null)||round((float)$p['transaction_amount']*100)!==round((float)$r['valor']*100)||!is_string($p['status']??null)||strlen($p['status'])>80)throw new RuntimeException();
+ if(($p['live_mode']??null)!==false||($p['payment_type_id']??null)!=='credit_card'||!preg_match('/^[0-9]{1,100}$/D',$pid)||($p['external_reference']??null)!==$r['referencia']||($p['payment_method_id']??null)!==$metodo||($p['currency_id']??null)!=='BRL'||!is_numeric($p['transaction_amount']??null)||round((float)$p['transaction_amount']*100)!==round((float)$r['valor']*100)||!is_string($p['status']??null)||strlen($p['status'])>80)throw new RuntimeException();
  $id=$pid;$externo=$p['status'];$status='emitido';
  }
  }finally{curl_close($ch);}
