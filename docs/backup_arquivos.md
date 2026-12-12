@@ -1,0 +1,4 @@
+# Backup de arquivos
+O gerador ZIP é CLI e exige SAAS_BACKUP_ENABLED=1 e SAAS_BACKUP_FILES_ENABLED=1. Requer extensão ZipArchive e diretório privado validado pelo módulo de backup do banco.
+SAAS_BACKUP_FILES_ALLOWLIST deve conter JSON com caminhos relativos individuais previamente revisados, por exemplo ["sistema/sas/tema.css"]. Não aceita diretórios recursivos, links simbólicos, arquivos ocultos, extensões de configuração ou nomes associados a credenciais. Limites: 10 mil entradas, 50 MiB por arquivo, 512 MiB de conteúdo total.
+A filtragem de nomes não garante ausência de segredos dentro de PHP, imagens ou documentos. Revisar conteúdo e permissões antes de incluir. ZIP não é criptografia e não representa snapshot consistente de arquivos em alteração. O gerador ainda não está ligado à fila, ao agendamento ou ao download. Manter flags desligadas até homologação.
