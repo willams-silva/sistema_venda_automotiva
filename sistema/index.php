@@ -15,8 +15,8 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
         if ($u && password_verify((string)($_POST['senha']??''),$u['senha_hash'])) {
             verificar_manutencao($u);
             verificar_cobranca($u);
-            session_regenerate_id(true);
-            $_SESSION=['uid'=>(int)$u['id']];
+            if(!session_regenerate_id(true))throw new RuntimeException('Falha de sessão');
+            $_SESSION=['uid'=>(int)$u['id'],'login_em'=>time(),'atividade_em'=>time()];
             header('Location: '.($u['perfil']==='saas'?'sas/':'painel/')); exit;
         }
         $erro='Credenciais inválidas.';
