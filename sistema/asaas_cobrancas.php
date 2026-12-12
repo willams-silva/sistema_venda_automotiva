@@ -1,12 +1,14 @@
 <?php
 require_once __DIR__.'/asaas_config.php';
-function asaas_emitir(PDO $pdo,int $empresa,int $integracao,int $mensalidade,string $forma):string{
+function asaas_emitir(PDO $pdo,int $empresa,int $integracao,int $mensalidade,string $forma,bool $automatico=false):string{
  if(!in_array($forma,['PIX','BOLETO'],true))throw new RuntimeException('Forma inválida.');
  $cfg=asaas_config($pdo,$empresa,$integracao);
  $pdo->beginTransaction();
  try{
+ if($automatico){$q=$pdo->prepare("SELECT forma,antecedencia_dias FROM saas_asaas_recorrencia WHERE integracao_id=? AND ativo=1 FOR UPDATE");$q->execute([$integracao]);$rec=$q->fetch(PDO::FETCH_ASSOC);if(!$rec||$rec['forma']!==$forma)throw new RuntimeException('Recorrência desativada ou alterada.');}
  $q=$pdo->prepare("SELECT c.id cliente_id,c.cliente_externo,m.valor,m.vencimento FROM saas_asaas_clientes c JOIN saas_integracoes i ON i.id=c.integracao_id JOIN empresas e ON e.id=i.empresa_id JOIN saas_assinaturas a ON a.empresa_id=e.id JOIN saas_mensalidades m ON m.assinatura_id=a.id WHERE i.id=? AND e.id=? AND e.ativo=1 AND i.provedor='asaas' AND i.ambiente='teste' AND c.status='sincronizado' AND c.cliente_externo IS NOT NULL AND a.status='ativa' AND m.id=? AND m.status='pendente' AND m.valor>0 AND m.vencimento>=CURDATE() FOR UPDATE");
  $q->execute([$integracao,$empresa,$mensalidade]);$r=$q->fetch(PDO::FETCH_ASSOC);if(!$r)throw new RuntimeException('Mensalidade indisponível.');
+ if($automatico){$hoje=(string)$pdo->query('SELECT CURDATE()')->fetchColumn();$limite=(new DateTimeImmutable($hoje))->modify('+'.min(30,(int)$rec['antecedencia_dias']).' days')->format('Y-m-d');if($r['vencimento']>$limite)throw new RuntimeException('Fora da antecedência.');}
  $b=random_bytes(16);$b[6]=chr((ord($b[6])&15)|64);$b[8]=chr((ord($b[8])&63)|128);$ref=vsprintf('%s%s-%s-%s-%s-%s%s%s',str_split(bin2hex($b),4));
  $q=$pdo->prepare("INSERT INTO saas_asaas_cobrancas(cliente_id,mensalidade_id,referencia,forma,valor,vencimento,status) VALUES(?,?,?,?,?,?,'processando')");
  $q->execute([$r['cliente_id'],$mensalidade,$ref,$forma,$r['valor'],$r['vencimento']]);$id=(int)$pdo->lastInsertId();$pdo->commit();
