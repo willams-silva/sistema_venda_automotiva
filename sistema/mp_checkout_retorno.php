@@ -1,0 +1,4 @@
+<?php
+header('Cache-Control: no-store');header('Referrer-Policy: no-referrer');header('X-Content-Type-Options: nosniff');
+$tipo=$_GET['tipo']??'';$msg=match($tipo){'sucesso'=>'Retorno de pagamento recebido. Aguarde a confirmação pela API.','falha'=>'O checkout informou uma falha. Consulte o administrador antes de tentar novamente.','pendente'=>'O checkout informou pagamento pendente. Aguarde a confirmação.',default=>'Retorno recebido. A situação ainda não foi verificada.'};
+?><!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Retorno Checkout de teste</title></head><body><main><h1>Checkout Mercado Pago — Teste</h1><p><?=htmlspecialchars($msg,ENT_QUOTES,'UTF-8')?></p><p>Esta página não confirma pagamento nem realiza baixa financeira.</p></main></body></html>
