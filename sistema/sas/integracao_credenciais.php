@@ -4,14 +4,14 @@ require dirname(__DIR__).'/integracao_crypto.php';
 $u=usuario();if($u['perfil']!=='saas'){http_response_code(403);exit;}
 header('Cache-Control: no-store');
 $pdo=db();$id=(int)($_GET['id']??0);$erro='';
-$campos=['asaas'=>['api_key','webhook_token'],'mercado_pago'=>['access_token','webhook_secret'],'whatsapp'=>['access_token','app_secret'],'webhook'=>['signing_secret'],'api'=>[]];
+$campos=['asaas'=>['api_key','webhook_token'],'mercado_pago'=>['access_token','webhook_secret','public_key'],'whatsapp'=>['access_token','app_secret'],'webhook'=>['signing_secret'],'api'=>[]];
 $q=$pdo->prepare('SELECT i.*,e.nome empresa FROM saas_integracoes i JOIN empresas e ON e.id=i.empresa_id WHERE i.id=?');$q->execute([$id]);$r=$q->fetch();if(!$r){http_response_code(404);exit;}
 $nomes=$campos[$r['provedor']]??[];
 if($_SERVER['REQUEST_METHOD']==='POST'){
  if(!hash_equals(csrf(),(string)($_POST['csrf']??''))){http_response_code(403);exit;}
  try{
  $pdo->beginTransaction();$q=$pdo->prepare('SELECT ativo FROM saas_integracoes WHERE id=? FOR UPDATE');$q->execute([$id]);$ativo=$q->fetchColumn();if($ativo===false||(int)$ativo!==0)throw new RuntimeException();
- foreach($nomes as $nome){$valor=$_POST[$nome]??'';if(!is_string($valor))throw new RuntimeException();if($r['provedor']==='asaas'&&$valor!==''&&(preg_match('/[\\x00-\\x20\\x7f]/',$valor)||strlen($valor)>512||($nome==='webhook_token'&&strlen($valor)<32)))throw new RuntimeException();if($r['provedor']==='mercado_pago'&&$valor!==''&&(preg_match('/[\x00-\x20\x7f]/',$valor)||strlen($valor)>512||($nome==='webhook_secret'&&strlen($valor)<32)))throw new RuntimeException();if($valor!=='')salvar_credencial($pdo,$id,$nome,$valor,(int)$u['id']);}
+ foreach($nomes as $nome){$valor=$_POST[$nome]??'';if(!is_string($valor))throw new RuntimeException();if($r['provedor']==='asaas'&&$valor!==''&&(preg_match('/[\\x00-\\x20\\x7f]/',$valor)||strlen($valor)>512||($nome==='webhook_token'&&strlen($valor)<32)))throw new RuntimeException();if($r['provedor']==='mercado_pago'&&$valor!==''&&(preg_match('/[\x00-\x20\x7f]/',$valor)||strlen($valor)>512||($nome==='webhook_secret'&&strlen($valor)<32)))throw new RuntimeException();if($r['provedor']==='mercado_pago'&&$nome==='public_key'&&$valor!==''&&!preg_match('/^TEST-[A-Za-z0-9-]{8,200}$/D',$valor))throw new RuntimeException();if($valor!=='')salvar_credencial($pdo,$id,$nome,$valor,(int)$u['id']);}
  $pdo->prepare('UPDATE saas_integracoes SET atualizado_por=?,atualizado_em=NOW() WHERE id=?')->execute([$u['id'],$id]);$pdo->commit();header('Location: integracao_credenciais.php?id='.$id);exit;
  }catch(Throwable $ex){if($pdo->inTransaction())$pdo->rollBack();$erro='Não foi possível salvar. Verifique a chave do servidor e desative a integração antes de alterar credenciais.';}
 }
