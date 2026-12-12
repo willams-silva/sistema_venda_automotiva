@@ -28,12 +28,10 @@ try{
  foreach($v['statuses']??[] as $s){
  $mid=$s['id']??'';$status=$s['status']??'';$recipient=$s['recipient_id']??'';
  if(!is_string($mid)||strlen($mid)>255||!is_string($recipient)||!preg_match('/^[1-9][0-9]{7,14}$/D',$recipient)||!in_array($status,['sent','delivered','read','failed'],true))continue;
- $map=['sent'=>'enviado','delivered'=>'entregue','read'=>'lido','failed'=>'falhou'];$next=$map[$status];
- $q=$pdo->prepare("SELECT v.id,v.status FROM saas_whatsapp_envios v JOIN saas_whatsapp_contatos c ON c.id=v.contato_id AND c.integracao_id=v.integracao_id WHERE v.integracao_id=? AND v.mensagem_externa=? AND c.telefone=? FOR UPDATE");$q->execute([$id,$mid,'+'.$recipient]);$msg=$q->fetch(PDO::FETCH_ASSOC);if(!$msg)continue;
- $allowed=['enviado'=>['entregue','lido','falhou'],'entregue'=>['lido'],'incerto'=>['enviado','entregue','lido','falhou'],'falhou'=>['entregue','lido']];
- if(!in_array($next,$allowed[$msg['status']]??[],true))continue;
- $pdo->prepare("UPDATE saas_whatsapp_envios SET status=?,erro=? WHERE id=?")->execute([$next,$next==='falhou'?'Falha informada pela Meta':null,$msg['id']]);
- $pdo->prepare("INSERT INTO saas_integracao_logs(integracao_id,direcao,operacao,resultado,http_status,referencia) VALUES (?,'entrada',?,'sucesso',200,?)")->execute([$id,'whatsapp.status.'.$status,(string)$msg['id']]);
+ $ts=filter_var($s['timestamp']??null,FILTER_VALIDATE_INT);
+ if(!$ts||$ts<946684800||$ts>time()+300||!preg_match('/^wamid\.[A-Za-z0-9_+=\/-]+$/D',$mid))continue;
+ $pdo->prepare("INSERT INTO saas_whatsapp_eventos(integracao_id,mensagem_externa,destinatario,evento,ocorrido_em) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE id=id")->execute([$id,$mid,'+'.$recipient,$status,gmdate('Y-m-d H:i:s',$ts)]);
+
  }
  }
  }
