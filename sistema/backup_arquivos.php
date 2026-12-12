@@ -27,6 +27,7 @@ function backup_criar_zip(string $destino):int{
 
 function backup_processar_arquivos(PDO $pdo):int{
  if(PHP_SAPI!=='cli'||getenv('SAAS_BACKUP_ENABLED')!=='1'||getenv('SAAS_BACKUP_FILES_ENABLED')!=='1')return 0;
+ require_once __DIR__.'/backup_crypto.php';backup_chave();backup_espaco(0);
  $dir=backup_diretorio();$lock='backup_'.substr(hash('sha256',(string)$pdo->query('SELECT DATABASE()')->fetchColumn()),0,40);
  $q=$pdo->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);if((int)$q->fetchColumn()!==1)return 0;
  $id=0;$tmp=null;$final=null;$published=false;
@@ -38,7 +39,10 @@ function backup_processar_arquivos(PDO $pdo):int{
  if(!$id){$pdo->commit();return 0;}
  $pdo->prepare("UPDATE saas_backups SET status='processando',iniciado_em=NOW() WHERE id=?")->execute([$id]);$pdo->commit();
  $name='arquivos_'.bin2hex(random_bytes(16)).'.zip';$final=$dir.'/'.$name;$tmp=$final.'.part';
- backup_criar_zip($tmp);$size=filesize($tmp);$hash=hash_file('sha256',$tmp);
+ backup_criar_zip($tmp);$encrypted=$tmp.'.enc';backup_criptografar($tmp,$encrypted);
+ if(!unlink($tmp)){unlink($encrypted);throw new RuntimeException('Falha na remoção do temporário.');}
+ $tmp=$encrypted;$name.='.enc';$final.='.enc';
+ $size=filesize($tmp);$hash=hash_file('sha256',$tmp);
  if(!$size||!$hash||!rename($tmp,$final))throw new RuntimeException();$published=true;
  $pdo->beginTransaction();$pdo->prepare("UPDATE saas_backups SET status='concluido',arquivo=?,tamanho=?,sha256=?,concluido_em=NOW() WHERE id=?")->execute([$name,$size,$hash,$id]);$pdo->prepare("INSERT INTO saas_backup_auditoria(backup_id,acao,resultado) VALUES (?,'backup_arquivos','sucesso')")->execute([$id]);$pdo->commit();return 1;
  }catch(Throwable $ex){if($pdo->inTransaction())$pdo->rollBack();if($tmp&&is_file($tmp))unlink($tmp);if($published&&$final&&is_file($final))unlink($final);if($id){$pdo->prepare("UPDATE saas_backups SET status='falhou',erro='Falha na geração do ZIP',concluido_em=NOW() WHERE id=? AND status='processando'")->execute([$id]);$pdo->prepare("INSERT INTO saas_backup_auditoria(backup_id,acao,resultado) VALUES (?,'backup_arquivos','falha')")->execute([$id]);}throw new RuntimeException('Falha no backup de arquivos.');}
