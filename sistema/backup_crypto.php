@@ -41,3 +41,33 @@ function backup_criptografar(string $origem,string $destino):void{
  sodium_memzero($key);if(isset($state))sodium_memzero($state);
  }
 }
+
+function backup_ler_exato($in,int $n):string{
+ $data='';while(strlen($data)<$n){$chunk=fread($in,$n-strlen($data));if($chunk===false||$chunk==='')throw new RuntimeException('Backup truncado.');$data.=$chunk;}return $data;
+}
+function backup_verificar_criptografia(string $origem):int{
+ if(PHP_SAPI!=='cli')throw new RuntimeException('Somente CLI.');
+ $dir=backup_diretorio();
+ if(dirname($origem)!==$dir||is_link($origem)||!is_file($origem)||!str_ends_with($origem,'.enc'))throw new RuntimeException('Arquivo inválido.');
+ $key=backup_chave();$in=null;$total=0;
+ try{
+ $in=fopen($origem,'rb');if(!$in)throw new RuntimeException('Falha de leitura.');
+ if(backup_ler_exato($in,5)!=='BCBK1')throw new RuntimeException('Formato inválido.');
+ $header=backup_ler_exato($in,SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES);
+ $state=sodium_crypto_secretstream_xchacha20poly1305_init_pull($header,$key);
+ $overhead=SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_ABYTES;
+ while(true){
+ $n=unpack('N',backup_ler_exato($in,4))[1];
+ if($n<$overhead||$n>65536+$overhead)throw new RuntimeException('Registro inválido.');
+ $result=sodium_crypto_secretstream_xchacha20poly1305_pull($state,backup_ler_exato($in,$n),'BCBK1');
+ if($result===false)throw new RuntimeException('Autenticação inválida.');
+ [$plain,$tag]=$result;
+ if($tag===SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_FINAL){
+ if($plain!==''||fread($in,1)!==''||!feof($in))throw new RuntimeException('Final inválido.');
+ return $total;
+ }
+ if($tag!==SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_TAG_MESSAGE||$plain==='')throw new RuntimeException('Registro inesperado.');
+ $total+=strlen($plain);sodium_memzero($plain);unset($result);
+ }
+ }finally{if(is_resource($in))fclose($in);sodium_memzero($key);if(isset($state))sodium_memzero($state);}
+}
