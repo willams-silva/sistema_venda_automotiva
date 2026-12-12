@@ -1,0 +1,26 @@
+<?php
+function backup_diretorio():string{
+ $dir=getenv('SAAS_BACKUP_DIR')?:'';$root=realpath(dirname(__DIR__));$real=realpath($dir);
+ if(!$real||!is_dir($real)||!is_writable($real)||!$root||$real===$root||str_starts_with($real,$root.'/')||preg_match('~(?:^|/)(public_html|www|htdocs)(?:/|$)~i',$real)||(fileperms($real)&0077)!==0)throw new RuntimeException('Diretório privado inválido.');
+ return $real;
+}
+function backup_gerar_banco(PDO $pdo):int{
+ if(PHP_SAPI!=='cli'||getenv('SAAS_BACKUP_ENABLED')!=='1')return 0;
+ $dir=backup_diretorio();$cnf=realpath(getenv('SAAS_BACKUP_MYSQL_CNF')?:'');$bin=realpath(getenv('SAAS_BACKUP_MYSQLDUMP')?:'');
+ if(!$cnf||!is_file($cnf)||!is_readable($cnf)||(fileperms($cnf)&0077)!==0||str_starts_with($cnf,realpath(dirname(__DIR__)).'/')||preg_match('~(?:^|/)(public_html|www|htdocs)(?:/|$)~i',$cnf)||!$bin||!is_executable($bin))throw new RuntimeException('Configuração CLI inválida.');
+ $db=(string)$pdo->query('SELECT DATABASE()')->fetchColumn();if(!preg_match('/^[a-zA-Z0-9_]+$/D',$db))throw new RuntimeException('Banco inválido.');
+ $lock='backup_'.substr(hash('sha256',$db),0,40);$q=$pdo->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);if((int)$q->fetchColumn()!==1)return 0;
+ $id=0;$tmp=null;$final=null;$published=false;$proc=null;$gz=null;
+ try{
+ $pdo->beginTransaction();$id=(int)$pdo->query("SELECT id FROM saas_backups WHERE tipo='banco' AND status='pendente' ORDER BY id LIMIT 1 FOR UPDATE")->fetchColumn();if(!$id){$pdo->commit();return 0;}
+ $pdo->prepare("UPDATE saas_backups SET status='processando',iniciado_em=NOW() WHERE id=?")->execute([$id]);$pdo->commit();
+ umask(0077);$name='banco_'.gmdate('Ymd_His').'_'.$id.'_'.bin2hex(random_bytes(8)).'.sql.gz';$final=$dir.'/'.$name;$tmp=$final.'.part';
+ $gz=gzopen($tmp,'wb6');if(!$gz)throw new RuntimeException();
+ $proc=proc_open([$bin,'--defaults-extra-file='.$cnf,'--single-transaction','--quick','--skip-lock-tables','--hex-blob','--databases',$db],[0=>['file','/dev/null','r'],1=>['pipe','w'],2=>['file','/dev/null','a']],$pipes,null,null,['bypass_shell'=>true]);if(!is_resource($proc))throw new RuntimeException();
+ while(!feof($pipes[1])){$chunk=fread($pipes[1],65536);if($chunk===false||($chunk!==''&&gzwrite($gz,$chunk)!==strlen($chunk)))throw new RuntimeException();}
+ fclose($pipes[1]);$code=proc_close($proc);$proc=null;$ok=gzclose($gz);$gz=null;if($code!==0||!$ok)throw new RuntimeException();
+ $size=filesize($tmp);$hash=hash_file('sha256',$tmp);if(!$size||!$hash||!rename($tmp,$final))throw new RuntimeException();$published=true;
+ $pdo->beginTransaction();$pdo->prepare("UPDATE saas_backups SET status='concluido',arquivo=?,tamanho=?,sha256=?,concluido_em=NOW() WHERE id=?")->execute([$name,$size,$hash,$id]);$pdo->prepare("INSERT INTO saas_backup_auditoria(backup_id,acao,resultado) VALUES (?,'backup_banco','sucesso')")->execute([$id]);$pdo->commit();return 1;
+ }catch(Throwable $ex){if($pdo->inTransaction())$pdo->rollBack();if(is_resource($proc)){proc_terminate($proc);if(isset($pipes[1])&&is_resource($pipes[1]))fclose($pipes[1]);proc_close($proc);}if(is_resource($gz))gzclose($gz);if($tmp&&is_file($tmp))unlink($tmp);if($published&&$final&&is_file($final))unlink($final);if($id){$pdo->prepare("UPDATE saas_backups SET status='falhou',erro='Falha na geração do backup',concluido_em=NOW() WHERE id=? AND status='processando'")->execute([$id]);$pdo->prepare("INSERT INTO saas_backup_auditoria(backup_id,acao,resultado) VALUES (?,'backup_banco','falha')")->execute([$id]);}throw new RuntimeException('Falha na geração do backup.');}
+ finally{$q=$pdo->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}
+}
