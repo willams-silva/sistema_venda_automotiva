@@ -3,7 +3,7 @@ require_once __DIR__.'/integracao_crypto.php';
 function requisitos_integracao(string $provedor): array {
  return match($provedor){
  'api'=>[], 'asaas'=>['api_key','webhook_token'], 'mercado_pago'=>['access_token','webhook_secret'],
- 'whatsapp'=>['access_token','app_secret'], 'webhook'=>['signing_secret'],
+ 'whatsapp'=>['access_token','app_secret','phone_number_id','waba_id','verify_token'], 'webhook'=>['signing_secret'],
  default=>throw new InvalidArgumentException('Provedor inválido.')
  };
 }
