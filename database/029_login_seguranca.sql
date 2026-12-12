@@ -1,0 +1,15 @@
+CREATE TABLE IF NOT EXISTS saas_login_limites (
+ chave CHAR(64) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+ janela BIGINT UNSIGNED NOT NULL,
+ tentativas INT UNSIGNED NOT NULL DEFAULT 0,
+ atualizado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ INDEX (atualizado_em)
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS saas_login_eventos (
+ id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+ origem CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ conta CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+ resultado ENUM('falha','bloqueado','sucesso') NOT NULL,
+ criado_em DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ INDEX (criado_em), INDEX (resultado,criado_em)
+) ENGINE=InnoDB;
