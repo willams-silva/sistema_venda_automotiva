@@ -6,6 +6,7 @@ function backup_diretorio():string{
 }
 function backup_gerar_banco(PDO $pdo):int{
  if(PHP_SAPI!=='cli'||getenv('SAAS_BACKUP_ENABLED')!=='1')return 0;
+ require_once __DIR__.'/backup_crypto.php';backup_chave();backup_espaco(0);
  $dir=backup_diretorio();$cnf=realpath(getenv('SAAS_BACKUP_MYSQL_CNF')?:'');$bin=realpath(getenv('SAAS_BACKUP_MYSQLDUMP')?:'');
  if(!$cnf||!is_file($cnf)||!is_readable($cnf)||(fileperms($cnf)&0077)!==0||str_starts_with($cnf,realpath(dirname(__DIR__)).'/')||preg_match('~(?:^|/)(public_html|www|htdocs)(?:/|$)~i',$cnf)||!$bin||!is_executable($bin))throw new RuntimeException('Configuração CLI inválida.');
  $db=(string)$pdo->query('SELECT DATABASE()')->fetchColumn();if(!preg_match('/^[a-zA-Z0-9_]+$/D',$db))throw new RuntimeException('Banco inválido.');
@@ -38,6 +39,9 @@ function backup_gerar_banco(PDO $pdo):int{
  }
  do{if(hrtime(true)>=$deadline)throw new RuntimeException('Tempo limite excedido.');$state=proc_get_status($proc);if($state['running'])usleep(100000);}while($state['running']);$exitObserved=$state['exitcode'];
  fclose($pipes[1]);$code=proc_close($proc);if($exitObserved>=0)$code=$exitObserved;$proc=null;$ok=gzclose($gz);$gz=null;if($code!==0||!$ok)throw new RuntimeException();
+ $encrypted=$tmp.'.enc';backup_criptografar($tmp,$encrypted);
+ if(!unlink($tmp)){unlink($encrypted);throw new RuntimeException('Falha na remoção do temporário.');}
+ $tmp=$encrypted;$name.='.enc';$final.='.enc';
  $size=filesize($tmp);$hash=hash_file('sha256',$tmp);if(!$size||!$hash||!rename($tmp,$final))throw new RuntimeException();$published=true;
  $pdo->beginTransaction();$pdo->prepare("UPDATE saas_backups SET status='concluido',arquivo=?,tamanho=?,sha256=?,concluido_em=NOW() WHERE id=?")->execute([$name,$size,$hash,$id]);$pdo->prepare("INSERT INTO saas_backup_auditoria(backup_id,acao,resultado) VALUES (?,'backup_banco','sucesso')")->execute([$id]);$pdo->commit();return 1;
  }catch(Throwable $ex){if($pdo->inTransaction())$pdo->rollBack();if(is_resource($proc)){proc_terminate($proc,9);if(isset($pipes[1])&&is_resource($pipes[1]))fclose($pipes[1]);proc_close($proc);}if(is_resource($gz))gzclose($gz);if($tmp&&is_file($tmp))unlink($tmp);if($published&&$final&&is_file($final))unlink($final);if($id){$pdo->prepare("UPDATE saas_backups SET status='falhou',erro='Falha na geração do backup',concluido_em=NOW() WHERE id=? AND status='processando'")->execute([$id]);$pdo->prepare("INSERT INTO saas_backup_auditoria(backup_id,acao,resultado) VALUES (?,'backup_banco','falha')")->execute([$id]);}throw new RuntimeException('Falha na geração do backup.');}
