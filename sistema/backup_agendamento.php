@@ -15,6 +15,11 @@ function backup_agendar(PDO $pdo):int{
  $pdo->exec("INSERT INTO saas_backups(tipo,origem) VALUES ('banco','automatico')");
  $id=$pdo->lastInsertId();
  $pdo->prepare("INSERT INTO saas_backup_auditoria(backup_id,acao,resultado) VALUES (?,'backup_agendado','sucesso')")->execute([$id]);
- $pdo->commit();return 1;
+ $total=1;
+ if($c['incluir_arquivos']&&getenv('SAAS_BACKUP_FILES_ENABLED')==='1'&&!$pdo->query("SELECT id FROM saas_backups WHERE tipo='arquivos' AND (status IN ('pendente','processando') OR (origem='automatico' AND criado_em>=CURDATE())) LIMIT 1")->fetchColumn()){
+ $pdo->exec("INSERT INTO saas_backups(tipo,origem) VALUES ('arquivos','automatico')");
+ $pdo->prepare("INSERT INTO saas_backup_auditoria(backup_id,acao,resultado) VALUES (?,'backup_agendado','sucesso')")->execute([$pdo->lastInsertId()]);$total++;
+ }
+ $pdo->commit();return $total;
  }catch(Throwable $ex){if($pdo->inTransaction())$pdo->rollBack();throw $ex;}
 }
