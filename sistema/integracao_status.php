@@ -9,13 +9,13 @@ function requisitos_integracao(string $provedor): array {
 }
 function provedor_disponivel(string $provedor,string $ambiente):bool {
  // Enable providers here only after their runtime and environment isolation are implemented.
- return $provedor==='api' && $ambiente==='teste' && getenv('SAAS_API_TEST_ENABLED')==='1';
+ return $ambiente==='teste' && (($provedor==='api' && getenv('SAAS_API_TEST_ENABLED')==='1') || ($provedor==='webhook' && getenv('SAAS_WEBHOOK_TEST_ENABLED')==='1' && extension_loaded('curl')));
 }
 function motivo_integracao(PDO $pdo,array $r):string {
  if(!(int)$r['empresa_ativa'])return 'Empresa inativa.';
  if(!provedor_disponivel($r['provedor'],$r['ambiente']))return 'Provedor ainda não liberado.';
  foreach(requisitos_integracao($r['provedor']) as $nome){
- try{if(ler_credencial($pdo,(int)$r['empresa_id'],(int)$r['id'],$nome)==='')return 'Credencial obrigatória ausente.';}
+ try{if(strlen(ler_credencial($pdo,(int)$r['empresa_id'],(int)$r['id'],$nome))<($nome==='signing_secret'?32:1))return 'Credencial obrigatória ausente.';}
  catch(Throwable $ex){return 'Credenciais obrigatórias indisponíveis ou inválidas.';}
  }
  return '';
