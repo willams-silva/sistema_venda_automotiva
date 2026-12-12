@@ -1,6 +1,6 @@
 <?php
 require dirname(__DIR__).'/guard.php';
-$u=usuario();if($u['perfil']==='saas'||!$u['empresa_id']){http_response_code(403);exit;}
+$u=exigir_empresa();
 $pdo=db();$empresa=$u['empresa_id'];$id=(int)($_GET['id']??0);$erro='';
 if($_SERVER['REQUEST_METHOD']==='POST'){
 if(!hash_equals(csrf(),(string)($_POST['csrf']??''))){http_response_code(403);exit;}
