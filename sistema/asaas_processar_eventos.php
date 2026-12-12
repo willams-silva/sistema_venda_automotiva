@@ -27,7 +27,16 @@ function asaas_processar_evento(PDO $pdo,int $id):string{
  else{
  $pdo->prepare("UPDATE saas_asaas_cobrancas SET status_externo=? WHERE id=?")->execute([$externo,$r['id']]);
  $status='processado';$erro=null;
- if($externo==='RECEIVED'&&empty($p['deleted'])){
+ // Preserve original simulated ledger; exclude disputed or reversed amounts from reconciled totals.
+ if($externo==='REFUNDED'){
+ $pdo->prepare("UPDATE saas_asaas_conciliacoes SET status='estornado' WHERE cobranca_id=?")->execute([$r['id']]);
+ }elseif(in_array($externo,['REFUND_REQUESTED','REFUND_IN_PROGRESS','PARTIALLY_REFUNDED','CHARGEBACK_REQUESTED','CHARGEBACK_DISPUTE','AWAITING_CHARGEBACK_REVERSAL'],true)||in_array($ev['tipo'],['PAYMENT_PARTIALLY_REFUNDED','PAYMENT_REFUND_IN_PROGRESS','PAYMENT_CHARGEBACK_REQUESTED','PAYMENT_CHARGEBACK_DISPUTE','PAYMENT_AWAITING_CHARGEBACK_REVERSAL'],true)){
+ $pdo->prepare("UPDATE saas_asaas_conciliacoes SET status='divergente' WHERE cobranca_id=? AND status<>'estornado'")->execute([$r['id']]);
+ $status='falhou';$erro='Estorno parcial ou contestação: revisão manual necessária.';
+ }elseif(!empty($p['deleted'])){
+ $pdo->prepare("UPDATE saas_asaas_cobrancas SET status='cancelada' WHERE id=? AND status='emitida'")->execute([$r['id']]);
+ $pdo->prepare("UPDATE saas_asaas_conciliacoes SET status='divergente' WHERE cobranca_id=? AND status<>'estornado'")->execute([$r['id']]);
+ }elseif($externo==='RECEIVED'&&empty($p['deleted'])){
  $data=$p['paymentDate']??'';if(!is_string($data)||!preg_match('/^\d{4}-\d{2}-\d{2}$/D',$data)||!checkdate((int)substr($data,5,2),(int)substr($data,8,2),(int)substr($data,0,4)))throw new RuntimeException('Data inválida');
  $liquido=is_numeric($p['netValue']??null)?$p['netValue']:null;
  $pdo->prepare("INSERT INTO saas_asaas_conciliacoes(cobranca_id,evento_id,valor_recebido,valor_liquido,recebido_em,status) VALUES(?,?,?,?,?,'pendente') ON DUPLICATE KEY UPDATE cobranca_id=saas_asaas_conciliacoes.cobranca_id")->execute([$r['id'],$id,$r['valor'],$liquido,$data.' 00:00:00']);
