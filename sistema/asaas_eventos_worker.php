@@ -3,6 +3,7 @@ if(PHP_SAPI!=='cli'){http_response_code(404);exit;}
 if(getenv('SAAS_ASAAS_TEST_ENABLED')!=='1'||getenv('SAAS_ASAAS_WEBHOOK_ENABLED')!=='1'){echo "Processamento desativado.\n";exit(0);}
 require __DIR__.'/conexao.php';
 require __DIR__.'/asaas_processar_eventos.php';
+require __DIR__.'/asaas_baixas_sandbox.php';
 $pdo=null;$lock=false;$exit=0;$counts=[];
 try{
  $pdo=db();$nome='asaas_eventos_'.substr(hash('sha256',(string)$pdo->query('SELECT DATABASE()')->fetchColumn()),0,40);
@@ -19,6 +20,7 @@ try{
  $counts['erro']=($counts['erro']??0)+1;$exit=1;
  }
  }
+ $counts['baixas_sandbox']=asaas_processar_baixas_sandbox($pdo);
 }catch(Throwable $ex){$exit=1;echo "Falha no worker.\n";}
 finally{if($lock&&$pdo){try{$q=$pdo->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$nome]);}catch(Throwable $ex){$exit=1;}}echo date('c').' '.json_encode($counts).' código='.$exit.PHP_EOL;}
 exit($exit);
