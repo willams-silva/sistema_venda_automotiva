@@ -1,0 +1,4 @@
+Options -Indexes
+<FilesMatch "(?i)(^\.|^composer\.(json|lock)$|\.(sql|log|ini|cnf|env|pem|key|bak|old|dist|gz|zip)$)">
+    Require all denied
+</FilesMatch>
