@@ -2,3 +2,13 @@
 /.env
 *.log
 /uploads/
+
+.env.*
+*.pem
+*.key
+*.cnf
+*.enc
+*.sql.gz
+*.zip
+/vendor/
+/config/local.*
