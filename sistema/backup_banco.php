@@ -21,10 +21,6 @@ function backup_gerar_banco(PDO $pdo):int{
  $pdo->prepare("INSERT INTO saas_backup_auditoria(backup_id,acao,resultado) VALUES (?,'backup_interrompido','falha')")->execute([$old]);
  }
  $pdo->commit();
- foreach(glob($dir.'/banco_*.sql.gz.part')?:[] as $part){
- if(is_link($part)||!is_file($part)||!preg_match('/^banco_[0-9]{8}_[0-9]{6}_[0-9]+_[a-f0-9]{16}\.sql\.gz\.part$/D',basename($part)))continue;
- $mtime=filemtime($part);if($mtime!==false&&$mtime<time()-86400&&!unlink($part))error_log('Backup: temporário não removido');
- }
  $pdo->beginTransaction();$id=(int)$pdo->query("SELECT id FROM saas_backups WHERE tipo='banco' AND status='pendente' ORDER BY id LIMIT 1 FOR UPDATE")->fetchColumn();if(!$id){$pdo->commit();return 0;}
  $pdo->prepare("UPDATE saas_backups SET status='processando',iniciado_em=NOW() WHERE id=?")->execute([$id]);$pdo->commit();
  umask(0077);$name='banco_'.gmdate('Ymd_His').'_'.$id.'_'.bin2hex(random_bytes(8)).'.sql.gz';$final=$dir.'/'.$name;$tmp=$final.'.part';
