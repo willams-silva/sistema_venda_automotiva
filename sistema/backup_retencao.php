@@ -45,3 +45,27 @@ function backup_retencao(PDO $pdo,bool $executar=false):int{
  finally{$q=$pdo->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}
 }
 function backup_retencao_nome(?string $n):bool{return is_string($n)&&preg_match('/^(?:banco_[0-9]{8}_[0-9]{6}_[0-9]+_[a-f0-9]{16}\.sql\.gz|arquivos_[a-f0-9]{32}\.zip)\.enc$/D',$n)===1;}
+
+function backup_limpar_temporarios(PDO $pdo,bool $executar=false):int{
+ if(PHP_SAPI!=='cli')throw new RuntimeException('Somente CLI.');
+ if($executar&&(getenv('SAAS_BACKUP_ENABLED')!=='1'||getenv('SAAS_BACKUP_RETENTION_ENABLED')!=='1'||getenv('SAAS_BACKUP_TEMP_CLEANUP_ENABLED')!=='1'))throw new RuntimeException('Limpeza desabilitada.');
+ $dir=backup_diretorio();$lock='backup_'.substr(hash('sha256',(string)$pdo->query('SELECT DATABASE()')->fetchColumn()),0,40);
+ $q=$pdo->prepare('SELECT GET_LOCK(?,0)');$q->execute([$lock]);if((int)$q->fetchColumn()!==1)return 0;
+ $total=0;
+ try{
+ if((int)$pdo->query("SELECT COUNT(*) FROM saas_backups WHERE status='processando'")->fetchColumn()>0)return 0;
+ foreach(new DirectoryIterator($dir) as $f){
+ if($total>=40)break;
+ if($f->isDot()||$f->isLink()||!$f->isFile()||time()-$f->getMTime()<86400)continue;
+ $name=$f->getFilename();
+ if(!preg_match('/^(?:banco_[0-9]{8}_[0-9]{6}_[0-9]+_[a-f0-9]{16}\.sql\.gz|arquivos_[a-f0-9]{32}\.zip)\.part(?:\.enc)?$/D',$name))continue;
+ $q=$pdo->prepare('SELECT COUNT(*) FROM saas_backups WHERE arquivo=?');$q->execute([$name]);if((int)$q->fetchColumn())continue;
+ if(!$executar){echo 'TEMPORARIO '.$name.PHP_EOL;$total++;continue;}
+ $pdo->exec("INSERT INTO saas_backup_auditoria(acao,resultado) VALUES ('temporario_limpeza_iniciada','sucesso')");
+ $ok=unlink($f->getPathname());
+ $pdo->prepare("INSERT INTO saas_backup_auditoria(acao,resultado) VALUES ('temporario_limpeza',?)")->execute([$ok?'sucesso':'falha']);
+ if($ok)$total++;
+ }
+ return $total;
+ }finally{$q=$pdo->prepare('SELECT RELEASE_LOCK(?)');$q->execute([$lock]);}
+}
